@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PADMANABH'S SKY RUNNER</title>
+    <style>
+        :root {
+            --common: #808080; --rare: #0074D9; --legendary: #FFD700;
+            --bg-sky: #87CEEB; --btn-green: #2ecc71; --btn-blue: #3498db;
+        }
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background: var(--bg-sky); user-select: none; touch-action: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { display: block; background: linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 100%); }
+        .menu { position: absolute; background: rgba(255, 255, 255, 0.95); padding: 25px; border-radius: 15px; text-align: center; max-width: 90%; max-height: 80%; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.3); z-index: 10; }
+        button { display: block; width: 220px; padding: 12px; margin: 10px auto; border: none; border-radius: 25px; background: var(--btn-green); color: white; font-size: 16px; font-weight: bold; cursor: pointer; }
+        .stats-bar { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.8); padding: 10px; border-radius: 10px; z-index: 5; }
+        #unlock-msg { position: absolute; top: 20px; width: 100%; text-align: center; color: #0074D9; font-weight: bold; font-size: 24px; display: none; z-index: 20; text-shadow: 1px 1px 2px white; }
+        .controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; box-sizing: border-box; pointer-events: none; }
+        .ctrl-btn { width: 75px; height: 75px; border-radius: 50%; background: rgba(0,0,0,0.4); color: white; border: 3px solid white; font-weight: bold; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; }
+        .character-card { border: 2px solid #ddd; padding: 10px; margin: 10px; border-radius: 10px; }
+        .challenge-text { color: #e74c3c; font-weight: bold; font-size: 14px; margin-top: 15px; }
+        .high-score-display { background: #f1f2f6; padding: 10px; border-radius: 10px; margin: 10px 0; border: 1px solid #dfe4ea; }
+    </style>
+</head>
+<body>
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="unlock-msg">YOU UNLOCKED A CHARACTER!!</div>
+    <div id="stats" class="stats-bar" style="display:none;">Score: <span id="scoreVal">0</span> | Lives: <span id="livesVal">1</span><br><small id="charDisplay"></small></div>
+    
+    <div id="main-menu" class="menu">
+        <h1>PADMANABH'S SKY RUNNER</h1>
+        <p>Created by Padmanabh</p>
+        <div class="high-score-display">🏆 BEST SCORE: <span id="menuHighScore">0</span></div>
+        <button onclick="showMenu('tutorial')">PLAY</button>
+        <button style="background:var(--btn-blue)" onclick="showMenu('char-menu')">CHARACTERS</button>
+        <button style="background:var(--btn-blue)" onclick="showMenu('mission-menu')">MISSIONS</button>
+        <p class="challenge-text">NOT AS EASY AS YOU THINK!<br>WE DARE YOU TO SCORE 100!</p>
+    </div>
+
+    <div id="tutorial" class="menu" style="display:none;"><h2>QUICK GUIDE</h2><p>🏃 Auto-run forward</p><p>⬆️ JUMP to avoid ground obstacles</p><p>✨ SKILL: Use unique abilities</p><p>☁️ ANANYA can fly to collect SKY COINS</p><p style="color:var(--rare); font-weight:bold;">TO UNLOCK CHARACTERS, COMPLETE MISSIONS</p><button onclick="startGame()">START GAME</button></div>
+    <div id="char-menu" class="menu" style="display:none;"><h2>CHARACTERS</h2><div id="char-list"></div><button onclick="showMenu('main-menu')">BACK</button></div>
+    <div id="mission-menu" class="menu" style="display:none;"><h2>MISSIONS</h2><p><strong>Ananya:</strong> Collect 10 coins in 1 match</p><p><strong>Aahana:</strong> Survive 20s in 1 match</p><p><strong>Padmanabh:</strong> Collect 25 coins & survive 30s</p><button onclick="showMenu('main-menu')">BACK</button></div>
+    <div id="game-over" class="menu" style="display:none;"><h1>GAME OVER</h1><p>Score: <span id="finalScore">0</span></p><div class="high-score-display">🏆 BEST: <span id="gameOverHighScore">0</span></div><button onclick="startGame()">RETRY</button><button style="background:var(--btn-blue)" onclick="showMenu('main-menu')">MENU</button></div>
+    <div id="mobile-ui" class="controls" style="display:none;"><div class="ctrl-btn" onmousedown="jump()" ontouchstart="jump()">JUMP</div><div id="skill-btn" class="ctrl-btn" style="background:#e74c3c" onclick="useSkill()">SKILL</div></div>
+</div>
+<script>
+    const canvas = document.getElementById('gameCanvas'); const ctx = canvas.getContext('2d');
+    let gameState = 'MENU', score = 0, coinsMatch = 0, timeMatch = 0, speed = 6, gameObjects = [], lastTime = 0, spawnDistance = 0;
+    let saveData = JSON.parse(localStorage.getItem('skyRunnerSave_persistent')) || { selected: 'Arul', unlocked: ['Arul'], highScore: 0 };
+    const CHARS = { Arul: { rarity: 'Common', lives: 1, duration: 0, cooldown: 0 }, Ananya: { rarity: 'Rare', lives: 1, duration: 30, cooldown: 90 }, Aahana: { rarity: 'Rare', lives: 1, duration: 40, cooldown: 100 }, Padmanabh: { rarity: 'Legendary', lives: 1, duration: 50, cooldown: 90 } };
+    let player = { x: 100, y: 0, w: 40, h: 60, vy: 0, isJumping: false, isFlying: false, skillActive: false, skillTimer: 0, cooldownTimer: 0, lives: 1, invulTimer: 0, blink: false };
+
+    function init() { resize(); window.addEventListener('resize', resize); renderCharMenu(); updateHighScoreUI(); requestAnimationFrame(gameLoop); }
+    function resize() { canvas.width = window.innerWidth; canvas.height = Math.min(window.innerHeight, 500); }
+    function showMenu(id) { document.querySelectorAll('.menu').forEach(m => m.style.display = 'none'); if(id !== 'none') document.getElementById(id).style.display = 'block'; if(id === 'main-menu') updateHighScoreUI(); }
+    function updateHighScoreUI() { document.getElementById('menuHighScore').innerText = saveData.highScore; }
+    function startGame() { 
+        const c = CHARS[saveData.selected]; player.lives = c.lives; player.skillActive = player.isFlying = false; player.cooldownTimer = 0; 
+        score = coinsMatch = timeMatch = 0; speed = 6; gameObjects = []; spawnDistance = 0; player.invulTimer = 0;
+        gameState = 'PLAYING'; showMenu('none'); document.getElementById('stats').style.display = 'block'; document.getElementById('mobile-ui').style.display = 'flex';
+        document.getElementById('charDisplay').innerText = saveData.selected; document.getElementById('unlock-msg').style.display = 'none';
+    }
+    function jump() { if (!player.isJumping && !player.isFlying) { player.vy = -16; player.isJumping = true; } }
+    function useSkill() {
+        if (player.cooldownTimer > 0 || player.skillActive) return;
+        const c = CHARS[saveData.selected]; player.skillActive = true; player.skillTimer = c.duration;
+        if (saveData.selected === 'Ananya') player.isFlying = true; if (saveData.selected === 'Aahana') player.lives = 5;
+    }
+    function checkMissions() {
+        let changed = false;
+        if (coinsMatch >= 10 && !saveData.unlocked.includes('Ananya')) { saveData.unlocked.push('Ananya'); changed = true; }
+        if (timeMatch >= 20 && !saveData.unlocked.includes('Aahana')) { saveData.unlocked.push('Aahana'); changed = true; }
+        if (coinsMatch >= 25 && timeMatch >= 30 && !saveData.unlocked.includes('Padmanabh')) { saveData.unlocked.push('Padmanabh'); changed = true; }
+        if (changed) { document.getElementById('unlock-msg').style.display = 'block'; setTimeout(() => { document.getElementById('unlock-msg').style.display = 'none'; }, 3000); localStorage.setItem('skyRunnerSave_persistent', JSON.stringify(saveData)); renderCharMenu(); }
+    }
+    function update(dt) {
+        if (gameState !== 'PLAYING') return;
+        timeMatch += dt / 1000; speed += 0.0001 * dt; checkMissions();
+        if (player.invulTimer > 0) { player.invulTimer -= dt / 1000; player.blink = Math.floor(timeMatch * 10) % 2 === 0; } else { player.blink = false; }
+        if (player.skillActive) {
+            player.skillTimer -= dt / 1000;
+            if (player.skillTimer <= 0) {
+                player.skillActive = player.isFlying = false;
+                if (saveData.selected === 'Ananya') player.invulTimer = 3; 
+                if (saveData.selected === 'Aahana') player.lives = 1;
+                player.cooldownTimer = CHARS[saveData.selected].cooldown;
+            }
+        } else if (player.cooldownTimer > 0) { player.cooldownTimer -= dt / 1000; }
+        if (!player.isFlying) {
+            player.vy += 0.85; player.y += player.vy;
+            if (player.y > canvas.height - 100) { player.y = canvas.height - 100; player.vy = 0; player.isJumping = false; }
+        } else { player.y = (canvas.height - 250) + Math.sin(timeMatch * 5) * 15; }
+        spawnDistance += speed;
+        if (spawnDistance > 240) { spawn(); spawnDistance = 0; } // Distance 4 blocks: ~240px
+        gameObjects.forEach((obj, i) => {
+            obj.x -= speed;
+            if (rectIntersect(player, obj)) {
+                if (obj.type === 'coin') {
+                    if (obj.isSky && !player.isFlying) return;
+                    let v = 1; if (saveData.selected === 'Padmanabh' && player.skillActive) v = 3;
+                    score += v; coinsMatch++; gameObjects.splice(i, 1);
+                } else if (!player.isFlying && player.invulTimer <= 0) {
+                    player.lives--; gameObjects.splice(i, i); if (player.lives <= 0) gameOver();
+                }
+            }
+        });
+        gameObjects = gameObjects.filter(o => o.x > -50);
+        document.getElementById('scoreVal').innerText = Math.floor(score); document.getElementById('livesVal').innerText = player.lives;
+        document.getElementById('skill-btn').innerText = player.skillActive ? Math.ceil(player.skillTimer) : (player.cooldownTimer > 0 ? Math.ceil(player.cooldownTimer) : 'SKILL');
+    }
+    function spawn() {
+        const isCoin = Math.random() > 0.4; const isSky = Math.random() > 0.7;
+        gameObjects.push({ type: isCoin ? 'coin' : 'obs', isSky, x: canvas.width + 50, y: isSky ? canvas.height - 250 : canvas.height - 100, w: 30, h: 30, color: isCoin ? 'gold' : '#d63031' });
+    }
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#27ae60'; ctx.fillRect(0, canvas.height - 70, canvas.width, 70);
+        if (player.blink) ctx.globalAlpha = 0.5;
+        ctx.fillStyle = player.isFlying ? '#0984e3' : '#e67e22'; ctx.fillRect(player.x, player.y, player.w, player.h);
+        ctx.globalAlpha = 1.0;
+        gameObjects.forEach(o => { ctx.fillStyle = o.color; if (o.type === 'coin') { ctx.beginPath(); ctx.arc(o.x+15, o.y+15, 12, 0, Math.PI*2); ctx.fill(); } else { ctx.fillRect(o.x, o.y, o.w, o.h); } });
+    }
+    function gameOver() { 
+        gameState = 'GAMEOVER'; if (score > saveData.highScore) saveData.highScore = Math.floor(score); 
+        localStorage.setItem('skyRunnerSave_persistent', JSON.stringify(saveData)); 
+        document.getElementById('finalScore').innerText = Math.floor(score);
+        document.getElementById('gameOverHighScore').innerText = saveData.highScore;
+        showMenu('game-over'); 
+    }
+    function renderCharMenu() { const list = document.getElementById('char-list'); list.innerHTML = ''; Object.keys(CHARS).forEach(name => { const unlocked = saveData.unlocked.includes(name); list.innerHTML += `<div class="character-card rarity-${CHARS[name].rarity.toLowerCase()}"><strong>${name}</strong><br>${unlocked ? `<button onclick="select('${name}')">${saveData.selected === name ? 'SELECTED' : 'SELECT'}</button>` : 'LOCKED'}</div>`; }); }
+    function select(n) { saveData.selected = n; renderCharMenu(); }
+    function gameLoop(t) { update(t - lastTime); draw(); lastTime = t; requestAnimationFrame(gameLoop); }
+    function rectIntersect(r1, r2) { return !(r2.x > r1.x+r1.w || r2.x+r2.w < r1.x || r2.y > r1.y+r1.h || r2.y+r2.h < r1.y); }
+    window.addEventListener('keydown', e => { if(e.code === 'Space' || e.code === 'ArrowUp') jump(); });
+    init();
+</script>
+</body>
+</html>
