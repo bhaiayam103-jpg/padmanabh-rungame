@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PADMANABH'S COIN HUNT</title>
+    <style>
+        :root {
+            --gold: #ffd700;
+            --bg: #1a1a1a;
+            --panel: #2d2d2d;
+            --text: #ffffff;
+            --accent: #4caf50;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #000;
+        }
+
+        canvas { display: block; }
+
+        .screen {
+            position: absolute;
+            background: rgba(26, 26, 26, 0.98);
+            padding: 2rem;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 100;
+            min-width: 280px;
+            border: 2px solid var(--accent);
+            box-shadow: 0 0 30px rgba(0,0,0,0.7);
+        }
+
+        .hidden { display: none !important; }
+
+        h1 { color: var(--gold); margin: 0 0 0.5rem 0; font-size: 1.8rem; }
+        h2 { font-size: 0.9rem; margin-bottom: 1.5rem; opacity: 0.8; font-weight: normal; }
+
+        button {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            margin: 10px 0;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+
+        button:active { transform: scale(0.96); }
+        button.secondary { background: #555; }
+
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            font-family: 'Courier New', monospace;
+            font-size: 1.1rem;
+            text-shadow: 2px 2px 2px #000;
+            z-index: 50;
+        }
+
+        /* Controls */
+        #joystick-wrapper {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            z-index: 60;
+        }
+
+        #joystick-knob {
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        #skill-btn {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 4px solid rgba(255,255,255,0.3);
+            color: white;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            z-index: 70;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.1s;
+        }
+
+        #skill-btn:active { transform: scale(0.9); }
+
+        #skill-btn.cooldown {
+            background: #444;
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .char-card {
+            background: var(--panel);
+            margin: 10px 0;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: left;
+            border: 1px solid #444;
+        }
+
+        .locked { opacity: 0.5; filter: grayscale(1); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud" class="hidden">
+        <div>LIVES: <span id="hud-lives">3</span><br>SCORE: <span id="hud-score">0</span></div>
+        <div style="text-align: right">TIME: <span id="hud-time">0</span>s<br>BEST: <span id="hud-best">0</span></div>
+    </div>
+
+    <!-- Skill Button (Now with Click and Touch support) -->
+    <div id="skill-btn" class="hidden">SKILL</div>
+
+    <div id="joystick-wrapper" class="hidden">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Screens -->
+    <div id="menu-screen" class="screen">
+        <h1>COIN HUNT</h1>
+        <h2>Created by Padmanabh</h2>
+        <button onclick="showScreen('instruction-screen')">START GAME</button>
+        <button class="secondary" onclick="showScreen('char-screen')">CHARACTERS</button>
+        <button class="secondary" onclick="showScreen('mission-screen')">MISSIONS</button>
+        <button class="secondary" onclick="showScreen('leader-screen')">LEADERBOARD</button>
+    </div>
+
+    <div id="instruction-screen" class="screen hidden">
+        <h3>INSTRUCTIONS</h3>
+        <p>Collect Gold Coins.<br>Avoid the Blue Enemy.<br>Arrows or Joystick to move.<br>Space or Button for Skill!</p>
+        <button onclick="initGame()">PLAY</button>
+    </div>
+
+    <div id="char-screen" class="screen hidden">
+        <h3>CHARACTERS</h3>
+        <div id="char-list" style="max-height: 50vh; overflow-y: auto;"></div>
+        <button onclick="showScreen('menu-screen')">BACK</button>
+    </div>
+
+    <div id="mission-screen" class="screen hidden">
+        <h3>MISSIONS</h3>
+        <div id="mission-list" style="text-align: left;"></div>
+        <button onclick="showScreen('menu-screen')">BACK</button>
+    </div>
+
+    <div id="leader-screen" class="screen hidden">
+        <h3>LEADERBOARD</h3>
+        <div id="leader-list"></div>
+        <button onclick="showScreen('menu-screen')">BACK</button>
+    </div>
+
+    <div id="gameover-screen" class="screen hidden">
+        <h1 style="color: #ff4d4d;">GAME OVER</h1>
+        <p>SCORE: <span id="final-score">0</span></p>
+        <button onclick="initGame()">PLAY AGAIN</button>
+        <button class="secondary" onclick="showScreen('menu-screen')">MAIN MENU</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const joystickWrapper = document.getElementById('joystick-wrapper');
+const joystickKnob = document.getElementById('joystick-knob');
+const skillBtn = document.getElementById('skill-btn');
+
+let state = 'MENU';
+let score = 0;
+let lives = 3;
+let timer = 0;
+let frameCount = 0;
+
+const CHARS = {
+    adam: { name: 'Adam', color: '#fff', skill: 'None', unlock: 'Starter' },
+    ansh: { name: 'Ansh', color: '#4dff4d', skill: 'Super Speed', speed: 1.3, unlock: '5 Coins' },
+    rudra: { name: 'Rudra', color: '#ff4dff', skill: 'Enemy Slow', unlock: '30s Survival' },
+    abrar: { name: 'Abrar', color: '#4dffff', skill: 'Shield', lives: 5, unlock: '10 Coins + 15s' },
+    padmanabh: { name: 'Padmanabh', color: '#ffd700', skill: 'Triple Points', multiplier: 2, unlock: '80 Coins + 100s' }
+};
+
+let savedData = JSON.parse(localStorage.getItem('padmanabh_save_v2')) || {
+    unlocked: ['adam'],
+    selected: 'adam',
+    highScore: 0,
+    leaderboard: []
+};
+
+let activeChar = CHARS[savedData.selected];
+
+// Input handling
+const keys = {};
+const joystick = { active: false, x: 0, y: 0, startX: 0, startY: 0 };
+let skillActive = false, skillCooldown = 0, skillTimer = 0;
+
+const player = { x: 0, y: 0, size: 24 };
+const enemy = { x: 0, y: 0, size: 24, speed: 2.2 };
+const coin = { x: 0, y: 0, size: 10 };
+
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// Keyboard
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space') useSkill();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+// Skill Button Handlers (Mouse + Touch)
+skillBtn.addEventListener('click', useSkill);
+skillBtn.addEventListener('touchstart', (e) => { e.preventDefault(); useSkill(); });
+
+// Joystick Handlers
+joystickWrapper.addEventListener('touchstart', e => {
+    e.preventDefault();
+    joystick.active = true;
+    const rect = joystickWrapper.getBoundingClientRect();
+    joystick.startX = rect.left + rect.width / 2;
+    joystick.startY = rect.top + rect.height / 2;
+});
+
+window.addEventListener('touchmove', e => {
+    if (!joystick.active) return;
+    const t = e.touches[0];
+    const dx = t.clientX - joystick.startX, dy = t.clientY - joystick.startY;
+    const dist = Math.min(Math.hypot(dx, dy), 50);
+    const angle = Math.atan2(dy, dx);
+    joystick.x = Math.cos(angle) * (dist / 50);
+    joystick.y = Math.sin(angle) * (dist / 50);
+    joystickKnob.style.transform = `translate(${joystick.x * 30}px, ${joystick.y * 30}px)`;
+});
+
+window.addEventListener('touchend', () => {
+    joystick.active = false; joystick.x = 0; joystick.y = 0;
+    joystickKnob.style.transform = `translate(0, 0)`;
+});
+
+function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+    if (id === 'char-screen') updateCharUI();
+    if (id === 'mission-screen') updateMissionUI();
+    if (id === 'leader-screen') updateLeaderUI();
+}
+
+function initGame() {
+    state = 'PLAYING'; score = 0; timer = 0; frameCount = 0;
+    lives = activeChar.lives || 3;
+    skillCooldown = 0; skillActive = false;
+    player.x = canvas.width / 2; player.y = canvas.height / 2;
+    spawnCoin(); spawnEnemy();
+    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+    document.getElementById('hud').classList.remove('hidden');
+    joystickWrapper.classList.remove('hidden');
+    skillBtn.classList.remove('hidden');
+    requestAnimationFrame(loop);
+}
+
+function spawnCoin() {
+    coin.x = Math.random() * (canvas.width - 60) + 30;
+    coin.y = Math.random() * (canvas.height - 60) + 30;
+}
+
+function spawnEnemy() {
+    const side = Math.floor(Math.random() * 4);
+    if (side === 0) { enemy.x = -30; enemy.y = Math.random() * canvas.height; }
+    else if (side === 1) { enemy.x = canvas.width + 30; enemy.y = Math.random() * canvas.height; }
+    else if (side === 2) { enemy.x = Math.random() * canvas.width; enemy.y = -30; }
+    else { enemy.x = Math.random() * canvas.width; enemy.y = canvas.height + 30; }
+}
+
+function useSkill() {
+    // Only allow if not on cooldown and character isn't Adam
+    if (skillCooldown > 0 || state !== 'PLAYING' || savedData.selected === 'adam') return;
+    skillActive = true;
+    skillTimer = 600; // 10 seconds active
+    skillCooldown = 1800; // 30 seconds cooldown
+}
+
+function loop() {
+    if (state !== 'PLAYING') return;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Movement logic
+    let spd = 4.8 * (activeChar.speed || 1);
+    if (skillActive && savedData.selected === 'ansh') spd *= 1.8;
+    let mx = 0, my = 0;
+    if (keys['ArrowUp'] || keys['KeyW']) my = -1;
+    if (keys['ArrowDown'] || keys['KeyS']) my = 1;
+    if (keys['ArrowLeft'] || keys['KeyA']) mx = -1;
+    if (keys['ArrowRight'] || keys['KeyD']) mx = 1;
+    if (joystick.active) { mx = joystick.x; my = joystick.y; }
+    player.x += mx * spd; player.y += my * spd;
+    player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+    player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+
+    // Enemy logic
+    let es = enemy.speed;
+    if (savedData.selected === 'rudra') es *= 0.8;
+    if (skillActive && savedData.selected === 'rudra') es *= 0.4;
+    const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+    enemy.x += Math.cos(angle) * es; enemy.y += Math.sin(angle) * es;
+
+    // Collisions
+    if (Math.hypot(player.x - enemy.x, player.y - enemy.y) < player.size) {
+        if (!(skillActive && savedData.selected === 'abrar')) {
+            lives--; spawnEnemy(); if (lives <= 0) endGame();
+        }
+    }
+    if (Math.hypot(player.x + 12 - coin.x, player.y + 12 - coin.y) < 22) {
+        let p = activeChar.multiplier || 1;
+        if (skillActive && savedData.selected === 'padmanabh') p = 3;
+        score += p; spawnCoin();
+    }
+
+    // Timers
+    frameCount++; if (frameCount % 60 === 0) { timer++; checkUnlocks(); }
+    if (skillActive) { skillTimer--; if (skillTimer <= 0) skillActive = false; }
+    if (skillCooldown > 0) skillCooldown--;
+
+    // Draw
+    ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(coin.x, coin.y, coin.size, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#4d4dff'; ctx.fillRect(enemy.x, enemy.y, enemy.size, enemy.size);
+    ctx.fillStyle = activeChar.color; ctx.fillRect(player.x, player.y, player.size, player.size);
+    if (skillActive && savedData.selected === 'abrar') {
+        ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 3; ctx.strokeRect(player.x-4, player.y-4, player.size+8, player.size+8);
+    }
+
+    // HUD
+    document.getElementById('hud-lives').innerText = lives;
+    document.getElementById('hud-score').innerText = score;
+    document.getElementById('hud-time').innerText = timer;
+    document.getElementById('hud-best').innerText = savedData.highScore;
+
+    skillBtn.className = (skillCooldown > 0 || savedData.selected === 'adam') ? 'cooldown' : '';
+    skillBtn.innerText = skillCooldown > 0 ? Math.ceil(skillCooldown/60) : 'SKILL';
+
+    requestAnimationFrame(loop);
+}
+
+function checkUnlocks() {
+    let changed = false;
+    const unlock = (id) => { if(!savedData.unlocked.includes(id)) { savedData.unlocked.push(id); changed = true; } };
+    if (score >= 5) unlock('ansh');
+    if (timer >= 30) unlock('rudra');
+    if (score >= 10 && timer >= 15) unlock('abrar');
+    if (score >= 80 && timer >= 100) unlock('padmanabh');
+    if (changed) save();
+}
+
+function endGame() {
+    state = 'GAMEOVER';
+    if (score > savedData.highScore) savedData.highScore = score;
+    savedData.leaderboard.push({ char: activeChar.name, score: score });
+    savedData.leaderboard.sort((a,b) => b.score - a.score);
+    savedData.leaderboard = savedData.leaderboard.slice(0, 5);
+    save();
+    document.getElementById('final-score').innerText = score;
+    showScreen('gameover-screen');
+    document.getElementById('hud').classList.add('hidden');
+    joystickWrapper.classList.add('hidden');
+    skillBtn.classList.add('hidden');
+}
+
+function save() { localStorage.setItem('padmanabh_save_v2', JSON.stringify(savedData)); }
+
+function selectChar(id) {
+    savedData.selected = id; activeChar = CHARS[id]; save(); updateCharUI();
+}
+
+function updateCharUI() {
+    const container = document.getElementById('char-list');
+    container.innerHTML = '';
+    Object.keys(CHARS).forEach(id => {
+        const c = CHARS[id]; const isLocked = !savedData.unlocked.includes(id);
+        const div = document.createElement('div');
+        div.className = `char-card ${isLocked ? 'locked' : ''}`;
+        div.innerHTML = `<strong>${c.name}</strong><br><small>Skill: ${c.skill} | Unlock: ${c.unlock}</small>
+            ${!isLocked ? `<button style="margin-top:8px; padding:5px" onclick="selectChar('${id}')">${savedData.selected === id ? 'SELECTED' : 'SELECT'}</button>` : ''}`;
+        container.appendChild(div);
+    });
+}
+
+function updateMissionUI() {
+    const list = document.getElementById('mission-list');
+    const missions = [
+        { t: "Collect 5 Coins (Unlock Ansh)", d: savedData.unlocked.includes('ansh') },
+        { t: "Survive 30s (Unlock Rudra)", d: savedData.unlocked.includes('rudra') },
+        { t: "10 Coins + 15s (Unlock Abrar)", d: savedData.unlocked.includes('abrar') },
+        { t: "80 Coins + 100s (Unlock Padmanabh)", d: savedData.unlocked.includes('padmanabh') }
+    ];
+    list.innerHTML = missions.map(m => `<div>${m.d ? '✅' : '🔒'} ${m.t}</div>`).join('');
+}
+
+function updateLeaderUI() {
+    const list = document.getElementById('leader-list');
+    list.innerHTML = savedData.leaderboard.length ? 
+        savedData.leaderboard.map((l, i) => `<div>${i+1}. ${l.char} - ${l.score}</div>`).join('') : "No scores yet!";
+}
+
+showScreen('menu-screen');
+</script>
+</body>
+</html>
